@@ -217,15 +217,20 @@ function renderChannel(group) {
   const thumb = document.createElement('div')
   thumb.className = 'thumb'
   thumb.style.background = thumbColor(group.name)
-  const letter = (group.name.trim()[0] || '?').toUpperCase()
-  thumb.textContent = letter
+  const letter = document.createElement('span')
+  letter.className = 'letter'
+  letter.textContent = (group.name.trim()[0] || '?').toUpperCase()
+  thumb.appendChild(letter)
   if (group.logo) {
     thumb.classList.add('has-logo')
     const img = document.createElement('img')
     img.alt = ''
     img.loading = 'lazy'
     img.referrerPolicy = 'no-referrer'
-    img.addEventListener('error', () => img.remove())
+    img.addEventListener('error', () => {
+      img.remove()
+      thumb.classList.remove('has-logo')
+    })
     img.src = group.logo
     thumb.appendChild(img)
   }
