@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SRJ TV</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app" data-pane="channels">
+      <header class="top">
+        <div class="brand">
+          <span class="mark" aria-hidden="true"><span></span></span>
+          <div class="brand-name">SRJ TV</div>
+        </div>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+            <path d="M16 16l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <input id="search" type="search" placeholder="Search" autocomplete="off" />
+        </label>
+        <div class="top-end" aria-hidden="true"></div>
+      </header>
+
+      <div class="watch">
+        <div class="primary">
+          <div class="player-wrap">
+            <video id="video" controls playsinline></video>
+            <p id="gesture-readout" class="gesture-readout" hidden></p>
+            <div id="overlay" class="overlay">
+              <div class="overlay-card">
+                <div id="spinner" class="spinner" hidden></div>
+                <p id="overlay-text">Select a channel to start watching.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="below">
+            <div class="title-row">
+              <img id="now-logo" class="now-logo" alt="" hidden />
+              <span id="live-badge" class="live" hidden>Live</span>
+              <h1 id="playing-name">Nothing selected</h1>
+            </div>
+            <p id="playing-quality" class="quality-line"></p>
+            <p id="status" class="status">Choose a country, then a channel.</p>
+            <div id="quality-switch" class="quality-switch"></div>
+          </div>
+          <div class="mobile-tools deck" id="mobile-tools">
+            <div class="deck-pad">
+              <button type="button" id="ch-prev" aria-label="Previous channel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" id="play-toggle" class="deck-play" aria-label="Play">
+                <svg class="when-paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+                <svg class="when-playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>
+              </button>
+              <button type="button" id="ch-next" aria-label="Next channel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="deck-sliders">
+              <label class="deck-slider">
+                <span>Volume</span>
+                <button type="button" id="vol-down" aria-label="Volume down">−</button>
+                <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume" />
+                <button type="button" id="vol-up" aria-label="Volume up">+</button>
+              </label>
+              <label class="deck-slider">
+                <span>Light</span>
+                <input id="brightness" type="range" min="40" max="160" value="100" aria-label="Brightness" />
+              </label>
+            </div>
+            <div class="deck-side">
+              <button type="button" id="mute" aria-label="Mute">
+                <svg class="when-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <svg class="when-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M17 10l4 4m0-4l-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
+              <button type="button" id="full" aria-label="Full screen">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
+              <button type="button" id="rotate" aria-label="Rotate the picture">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="browser">
+          <nav id="mobile-tabs" class="browse-tabs" aria-label="Browse">
+            <button type="button" data-pane="channels" class="active" aria-selected="true">Channels</button>
+            <button type="button" data-pane="countries" aria-selected="false">Countries</button>
+          </nav>
+
+          <div class="channels-pane">
+            <div class="list-head">
+              <h2 id="playlist-title">Channels</h2>
+              <span id="result-count"></span>
+            </div>
+            <div class="filters">
+              <select id="language-filter" aria-label="Language">
+                <option value="">Any language</option>
+              </select>
+              <select id="quality-filter" aria-label="Quality">
+                <option value="">Any quality</option>
+                <option value="1080">1080p and higher</option>
+                <option value="720">720p</option>
+                <option value="sd">SD, 480p and below</option>
+              </select>
+            </div>
+            <div id="channels" class="channel-list"></div>
+          </div>
+
+          <div class="countries-pane">
+            <label class="country-search">
+              <input id="country-filter" type="search" placeholder="Search a country" autocomplete="off" />
+            </label>
+            <div id="countries" class="playlist-list"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <script src="/vendor/hls.min.js"></script>
+    <script src="/vendor/mpegts.js"></script>
+    <script src="/vendor/dash.all.min.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
