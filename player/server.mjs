@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STREAMS_DIR = path.join(ROOT, 'streams')
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public')
-const HOST = '127.0.0.1'
-const DEFAULT_PORT = Number(process.env.PORT) || 4173
+const HOST = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1')
+const PORT = Number(process.env.PORT) || 4173
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
@@ -964,4 +964,4 @@ setInterval(() => {
 }, 5 * 60 * 1000).unref()
 
 buildCatalog()
-loadLogos().finally(() => listen(DEFAULT_PORT, 10))
+loadLogos().finally(() => listen(PORT, process.env.PORT ? 0 : 10))

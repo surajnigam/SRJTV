@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: srj-tv
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --ignore-scripts
+    startCommand: node player/server.mjs
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "22.16.0"
