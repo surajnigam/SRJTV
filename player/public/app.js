@@ -836,8 +836,10 @@ let recognition = null
 let lastHeard = ''
 let lastLine = null
 let speakBusy = false
+let holdRecognition = false
 let duckRestore = null
 let audioMode = 'original'
+let speakWatch = 0
 const speakQueue = []
 
 function setTranslateState(label, listening) {
@@ -863,10 +865,15 @@ function hideCaption() {
 function fillVoiceList() {
   if (!window.speechSynthesis) return
   const voices = window.speechSynthesis.getVoices()
-  const preferred = voices.filter((voice) => /^(hi|en-IN|en_IN)/i.test(voice.lang) || /hindi|india/i.test(voice.name))
-  const list = preferred.length ? preferred : voices.slice(0, 12)
-  const current = voicePick.value
-  voicePick.innerHTML = '<option value="">Default Indian voice</option>'
+  const score = (voice) => {
+    if (/^hi(-|$)/i.test(voice.lang) || /hindi/i.test(voice.name)) return 0
+    if (/^en-IN|^en_IN/i.test(voice.lang) || /india/i.test(voice.name)) return 1
+    if (/^en/i.test(voice.lang)) return 2
+    return 3
+  }
+  const list = [...voices].sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name))
+  const current = voicePick.value || sessionStorage.getItem('iptv-voice') || ''
+  voicePick.innerHTML = '<option value="">Auto (best for Hinglish)</option>'
   for (const voice of list) {
     const option = document.createElement('option')
     option.value = voice.voiceURI
@@ -882,11 +889,18 @@ function pickSpeakVoice() {
     const chosen = voices.find((voice) => voice.voiceURI === voicePick.value)
     if (chosen) return chosen
   }
-  return voices.find((voice) => /^hi(-|$)/i.test(voice.lang))
-    || voices.find((voice) => /hindi/i.test(voice.name))
-    || voices.find((voice) => /^en-IN/i.test(voice.lang))
+  return voices.find((voice) => /^en-IN|^en_IN/i.test(voice.lang))
     || voices.find((voice) => /india/i.test(voice.name))
+    || voices.find((voice) => /^hi(-|$)/i.test(voice.lang))
+    || voices.find((voice) => /hindi/i.test(voice.name))
+    || voices.find((voice) => /^en/i.test(voice.lang))
+    || voices[0]
     || null
+}
+
+function voiceCanSpeakHindi(voice) {
+  if (!voice) return false
+  return /^hi(-|$)/i.test(voice.lang) || /hindi/i.test(voice.name)
 }
 
 function restoreDuckedVolume() {
@@ -907,6 +921,8 @@ function applyAudioMode() {
     speakQueue.length = 0
     window.speechSynthesis?.cancel?.()
     speakBusy = false
+    clearInterval(speakWatch)
+    holdRecognition = false
     const restore = duckRestore == null ? Number(volumeInput.value) || lastVolume || 100 : duckRestore
     duckRestore = null
     setVolume(restore || 100, false)
@@ -917,16 +933,41 @@ function setAudioMode(mode) {
   audioMode = mode === 'translated' ? 'translated' : 'original'
   applyAudioMode()
   setStatus(audioMode === 'translated'
-    ? 'Translated voice on. Channel sound is muted.'
+    ? 'Translated voice on. Channel sound is muted. Tap Speak if needed.'
     : 'Original channel sound on.')
+}
+
+function pauseRecognitionForSpeech() {
+  holdRecognition = true
+  if (!recognition) return
+  try {
+    recognition.onend = null
+    recognition.stop()
+  } catch { /* already stopped */ }
+}
+
+function resumeRecognitionAfterSpeech() {
+  holdRecognition = false
+  if (translateOn && !speakBusy && !speakQueue.length) startRecognition()
 }
 
 function queueSpeak(line, force) {
   if (!window.speechSynthesis || !line) return
   if (!force && audioMode !== 'translated') return
-  const spoken = line.hindi || line.hinglish
-  if (!spoken) return
-  speakQueue.push({ text: spoken, hinglish: line.hinglish, force: Boolean(force) })
+  const hinglish = line.hinglish || line.text || ''
+  const hindi = line.hindi || ''
+  if (!hinglish && !hindi) return
+  speakQueue.push({ hinglish, hindi, force: Boolean(force) })
+  drainSpeakQueue()
+}
+
+function finishUtterance() {
+  speakBusy = false
+  clearInterval(speakWatch)
+  if (!speakQueue.length) {
+    if (audioMode !== 'translated') restoreDuckedVolume()
+    resumeRecognitionAfterSpeech()
+  }
   drainSpeakQueue()
 }
 
@@ -938,33 +979,44 @@ function drainSpeakQueue() {
     return
   }
   speakBusy = true
-  if (audioMode === 'translated' && duckRestore == null) {
-    duckRestore = Number(volumeInput.value) || lastVolume || 100
+  pauseRecognitionForSpeech()
+  if (audioMode === 'translated') {
+    if (duckRestore == null) duckRestore = Number(volumeInput.value) || lastVolume || 100
     setVolume(0, false)
-  } else if (audioMode !== 'translated' && duckRestore == null) {
+  } else if (duckRestore == null) {
     duckRestore = Number(volumeInput.value)
-    setVolume(Math.min(duckRestore, 24), false)
+    setVolume(Math.min(duckRestore, 18), false)
   }
-  const utter = new SpeechSynthesisUtterance(item.text)
+
   const voice = pickSpeakVoice()
+  const useHindi = voiceCanSpeakHindi(voice) && item.hindi
+  const text = (useHindi ? item.hindi : item.hinglish) || item.hinglish || item.hindi
+  if (!text) {
+    finishUtterance()
+    return
+  }
+
+  try { window.speechSynthesis.cancel() } catch { /* ignore */ }
+  const utter = new SpeechSynthesisUtterance(text)
+  utter.volume = 1
+  utter.rate = 0.95
+  utter.pitch = 1
   if (voice) {
     utter.voice = voice
-    utter.lang = voice.lang || 'hi-IN'
+    utter.lang = voice.lang || (useHindi ? 'hi-IN' : 'en-IN')
   } else {
-    utter.lang = /[\u0900-\u097F]/.test(item.text) ? 'hi-IN' : 'en-IN'
+    utter.lang = useHindi ? 'hi-IN' : 'en-IN'
   }
-  utter.rate = 1
-  utter.onend = () => {
-    speakBusy = false
-    if (!speakQueue.length && audioMode !== 'translated') restoreDuckedVolume()
-    drainSpeakQueue()
-  }
-  utter.onerror = () => {
-    speakBusy = false
-    if (!speakQueue.length && audioMode !== 'translated') restoreDuckedVolume()
-    drainSpeakQueue()
-  }
+  utter.onend = finishUtterance
+  utter.onerror = finishUtterance
+  clearInterval(speakWatch)
+  speakWatch = setInterval(() => {
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume()
+  }, 200)
+  window.speechSynthesis.resume()
   window.speechSynthesis.speak(utter)
+  setTranslateState('Speaking', true)
+  setStatus(`Speaking: ${item.hinglish || text}`)
 }
 
 async function translateLine(text, from) {
@@ -1004,10 +1056,12 @@ function stopRecognition() {
 }
 
 function pauseLiveTranslate() {
+  holdRecognition = false
   stopRecognition()
   speakQueue.length = 0
   window.speechSynthesis?.cancel?.()
   speakBusy = false
+  clearInterval(speakWatch)
   if (audioMode === 'translated') {
     if (duckRestore == null) duckRestore = lastVolume || 100
     setVolume(0, false)
@@ -1019,7 +1073,7 @@ function pauseLiveTranslate() {
 }
 
 function startRecognition() {
-  if (!translateOn || !SpeechRecognitionAPI) return
+  if (!translateOn || !SpeechRecognitionAPI || holdRecognition || speakBusy) return
   stopRecognition()
   recognition = new SpeechRecognitionAPI()
   recognition.continuous = true
@@ -1038,7 +1092,7 @@ function startRecognition() {
     else if (interim.trim()) void handleHeard(interim, false)
   }
   recognition.onerror = (event) => {
-    if (!translateOn) return
+    if (!translateOn || holdRecognition) return
     if (event.error === 'not-allowed') {
       setTranslateState('Mic blocked', false)
       setStatus('Allow microphone access to translate live audio.')
@@ -1048,7 +1102,7 @@ function startRecognition() {
     setTranslateState(event.error || 'Error', true)
   }
   recognition.onend = () => {
-    if (translateOn) {
+    if (translateOn && !holdRecognition && !speakBusy) {
       try { recognition.start() } catch { /* restart race */ }
     }
   }
@@ -1066,10 +1120,12 @@ function setLiveTranslate(on) {
   translateButton.setAttribute('aria-pressed', on ? 'true' : 'false')
   translatePanel.hidden = !on
   if (!on) {
+    holdRecognition = false
     stopRecognition()
     speakQueue.length = 0
     window.speechSynthesis?.cancel?.()
     speakBusy = false
+    clearInterval(speakWatch)
     audioMode = 'original'
     applyAudioMode()
     hideCaption()
@@ -1105,13 +1161,16 @@ translateFrom.addEventListener('change', () => {
 audioOriginal.addEventListener('click', () => setAudioMode('original'))
 audioTranslated.addEventListener('click', () => setAudioMode('translated'))
 speakNow.addEventListener('click', () => {
-  if (!lastLine) return
+  if (!lastLine) {
+    setStatus('No translation yet. Wait for a caption, then tap Speak.')
+    return
+  }
   queueSpeak(lastLine, true)
 })
 voicePick.addEventListener('change', () => {
   sessionStorage.setItem('iptv-voice', voicePick.value)
+  if (lastLine) queueSpeak(lastLine, true)
 })
-if (sessionStorage.getItem('iptv-voice')) voicePick.value = sessionStorage.getItem('iptv-voice')
 
 let drag = null
 video.addEventListener('pointerdown', (event) => {
