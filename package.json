@@ -27,7 +27,7 @@
   },
   "author": "Arhey",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "@eslint/eslintrc": "^3.3.1",
     "@eslint/js": "^9.32.0",

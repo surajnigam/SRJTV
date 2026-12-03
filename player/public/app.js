@@ -906,4 +906,37 @@ async function init() {
   }
 }
 
+const installButton = document.querySelector('#install')
+let installPrompt = null
+const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault()
+  installPrompt = event
+  installButton.hidden = false
+})
+
+if (ios && !installed) installButton.hidden = false
+
+installButton.addEventListener('click', async () => {
+  if (!installPrompt) {
+    if (ios) setStatus('Tap Share, then Add to Home Screen.')
+    return
+  }
+  installPrompt.prompt()
+  const choice = await installPrompt.userChoice
+  installPrompt = null
+  if (choice.outcome === 'accepted') installButton.hidden = true
+})
+
+window.addEventListener('appinstalled', () => {
+  installPrompt = null
+  installButton.hidden = true
+})
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {})
+}
+
 init()

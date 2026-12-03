@@ -59,6 +59,20 @@ button, input, select { font: inherit; color: inherit; }
 
 .brand-name { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
 
+.top-end { display: flex; justify-content: flex-end; }
+
+#install {
+  border: 0;
+  background: #f1f1f1;
+  color: #0f0f0f;
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+#install[hidden] { display: none; }
+
 .search {
   justify-self: center;
   width: min(640px, 100%);
@@ -518,6 +532,7 @@ video {
   }
 
   .top-end { display: none; }
+  .top-end:has(#install:not([hidden])) { display: flex; }
   .search { justify-self: stretch; width: 100%; }
   .search input, .country-search input, .filters select { font-size: 16px; }
 

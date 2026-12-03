@@ -814,6 +814,8 @@ function contentType(file) {
       return 'image/svg+xml'
     case '.png':
       return 'image/png'
+    case '.webmanifest':
+      return 'application/manifest+json'
     default:
       return 'application/octet-stream'
   }
