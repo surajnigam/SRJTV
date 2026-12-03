@@ -643,6 +643,7 @@ function revealPlayer() {
 }
 
 async function playGroup(group, startIndex, allowFallback) {
+  pauseLiveTranslate()
   flashZap()
   revealPlayer()
   const token = ++playToken
@@ -816,6 +817,220 @@ document.querySelector('#rotate').addEventListener('click', () => {
   playerWrap.requestFullscreen?.().then(() => {
     screen.orientation?.lock?.('landscape').catch(() => {})
   }).catch(() => {})
+})
+
+const translateButton = document.querySelector('#translate')
+const translatePanel = document.querySelector('#translate-panel')
+const translateFrom = document.querySelector('#translate-from')
+const translateVoice = document.querySelector('#translate-voice')
+const translateState = document.querySelector('#translate-state')
+const captionBox = document.querySelector('#caption')
+const captionSource = document.querySelector('#caption-source')
+const captionText = document.querySelector('#caption-text')
+const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition
+let translateOn = false
+let recognition = null
+let lastHeard = ''
+let speakBusy = false
+let duckRestore = null
+const speakQueue = []
+
+function setTranslateState(label, listening) {
+  translateState.textContent = label
+  translateState.classList.toggle('on', Boolean(listening))
+}
+
+function showCaption(source, hindi) {
+  captionSource.textContent = source || ''
+  captionText.textContent = hindi || ''
+  captionBox.hidden = !(source || hindi)
+}
+
+function hideCaption() {
+  captionBox.hidden = true
+  captionSource.textContent = ''
+  captionText.textContent = ''
+}
+
+function pickHindiVoice() {
+  const voices = window.speechSynthesis?.getVoices?.() || []
+  return voices.find((voice) => /^hi(-|$)/i.test(voice.lang))
+    || voices.find((voice) => /hindi/i.test(voice.name))
+    || null
+}
+
+function restoreDuckedVolume() {
+  if (duckRestore == null) return
+  const restore = duckRestore
+  duckRestore = null
+  setVolume(restore, false)
+}
+
+function speakHindi(text) {
+  if (!translateVoice.checked || !window.speechSynthesis || !text) return
+  speakQueue.push(text)
+  drainSpeakQueue()
+}
+
+function drainSpeakQueue() {
+  if (speakBusy || !speakQueue.length) return
+  if (!translateVoice.checked || !window.speechSynthesis) {
+    speakQueue.length = 0
+    return
+  }
+  const text = speakQueue.shift()
+  speakBusy = true
+  if (duckRestore == null) {
+    duckRestore = Number(volumeInput.value)
+    setVolume(Math.min(duckRestore, 28), false)
+  }
+  const utter = new SpeechSynthesisUtterance(text)
+  utter.lang = 'hi-IN'
+  const voice = pickHindiVoice()
+  if (voice) utter.voice = voice
+  utter.rate = 1
+  utter.onend = () => {
+    speakBusy = false
+    if (!speakQueue.length) restoreDuckedVolume()
+    drainSpeakQueue()
+  }
+  utter.onerror = () => {
+    speakBusy = false
+    if (!speakQueue.length) restoreDuckedVolume()
+    drainSpeakQueue()
+  }
+  window.speechSynthesis.speak(utter)
+}
+
+async function translateToHindi(text, from) {
+  const response = await fetch(`/api/translate?from=${encodeURIComponent(from)}&q=${encodeURIComponent(text)}`)
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok || !data.text) throw new Error(data.error || 'translate failed')
+  return data.text
+}
+
+async function handleHeard(text, isFinal) {
+  const source = text.trim()
+  if (!source) return
+  showCaption(source, isFinal ? '…' : '')
+  if (!isFinal) return
+  if (source === lastHeard) return
+  lastHeard = source
+  const from = translateFrom.value === 'mr' ? 'mr' : 'en'
+  try {
+    const hindi = await translateToHindi(source, from)
+    if (!translateOn) return
+    showCaption(source, hindi)
+    speakHindi(hindi)
+    setStatus(`Hindi: ${hindi}`)
+  } catch {
+    if (translateOn) setTranslateState('Translate failed', true)
+  }
+}
+
+function stopRecognition() {
+  if (!recognition) return
+  try { recognition.onresult = null; recognition.onerror = null; recognition.onend = null; recognition.stop() } catch { /* already stopped */ }
+  recognition = null
+}
+
+function pauseLiveTranslate() {
+  stopRecognition()
+  speakQueue.length = 0
+  window.speechSynthesis?.cancel?.()
+  speakBusy = false
+  restoreDuckedVolume()
+  lastHeard = ''
+  if (translateOn) setTranslateState('Paused', false)
+}
+
+function startRecognition() {
+  if (!translateOn || !SpeechRecognitionAPI) return
+  stopRecognition()
+  recognition = new SpeechRecognitionAPI()
+  recognition.continuous = true
+  recognition.interimResults = true
+  recognition.maxAlternatives = 1
+  recognition.lang = translateFrom.value === 'mr' ? 'mr-IN' : 'en-IN'
+  recognition.onresult = (event) => {
+    let interim = ''
+    let finalText = ''
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const piece = event.results[i][0]?.transcript || ''
+      if (event.results[i].isFinal) finalText += `${piece} `
+      else interim += piece
+    }
+    if (finalText.trim()) void handleHeard(finalText, true)
+    else if (interim.trim()) void handleHeard(interim, false)
+  }
+  recognition.onerror = (event) => {
+    if (!translateOn) return
+    if (event.error === 'not-allowed') {
+      setTranslateState('Mic blocked', false)
+      setStatus('Allow microphone access to translate live audio.')
+      return
+    }
+    if (event.error === 'no-speech' || event.error === 'aborted') return
+    setTranslateState(event.error || 'Error', true)
+  }
+  recognition.onend = () => {
+    if (translateOn) {
+      try { recognition.start() } catch { /* restart race */ }
+    }
+  }
+  try {
+    recognition.start()
+    setTranslateState('Listening', true)
+  } catch {
+    setTranslateState('Could not start', false)
+  }
+}
+
+function setLiveTranslate(on) {
+  translateOn = on
+  translateButton.classList.toggle('is-on', on)
+  translateButton.setAttribute('aria-pressed', on ? 'true' : 'false')
+  translatePanel.hidden = !on
+  if (!on) {
+    stopRecognition()
+    speakQueue.length = 0
+    window.speechSynthesis?.cancel?.()
+    speakBusy = false
+    restoreDuckedVolume()
+    hideCaption()
+    lastHeard = ''
+    setTranslateState('Off', false)
+    return
+  }
+  if (!SpeechRecognitionAPI) {
+    setTranslateState('Unsupported', false)
+    setStatus('Live translate needs Chrome or Edge.')
+    translateOn = false
+    translateButton.classList.remove('is-on')
+    translateButton.setAttribute('aria-pressed', 'false')
+    return
+  }
+  setStatus('Allow the mic, play with speakers, then talk from the channel will translate to Hindi.')
+  startRecognition()
+}
+
+function toggleLiveTranslate() {
+  setLiveTranslate(!translateOn)
+}
+
+window.speechSynthesis?.addEventListener?.('voiceschanged', () => {})
+translateButton.addEventListener('click', toggleLiveTranslate)
+translateFrom.addEventListener('change', () => {
+  lastHeard = ''
+  if (translateOn) startRecognition()
+})
+translateVoice.addEventListener('change', () => {
+  if (!translateVoice.checked) {
+    speakQueue.length = 0
+    window.speechSynthesis?.cancel?.()
+    speakBusy = false
+    restoreDuckedVolume()
+  }
 })
 
 let drag = null

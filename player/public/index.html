@@ -43,6 +43,10 @@
                 <p id="overlay-text">Select a channel to start watching.</p>
               </div>
             </div>
+            <div id="caption" class="caption" hidden>
+              <p id="caption-source" class="caption-source"></p>
+              <p id="caption-text" class="caption-text"></p>
+            </div>
           </div>
 
           <div class="below">
@@ -54,6 +58,20 @@
             <p id="playing-quality" class="quality-line"></p>
             <p id="status" class="status">Choose a country, then a channel.</p>
             <div id="quality-switch" class="quality-switch"></div>
+            <div id="translate-panel" class="translate-panel" hidden>
+              <label>
+                From
+                <select id="translate-from" aria-label="Source language">
+                  <option value="en">English → Hindi</option>
+                  <option value="mr">Marathi → Hindi</option>
+                </select>
+              </label>
+              <label class="translate-speak">
+                <input id="translate-voice" type="checkbox" checked />
+                Speak Hindi
+              </label>
+              <span id="translate-state" class="translate-state">Off</span>
+            </div>
           </div>
           <div class="mobile-tools deck" id="mobile-tools">
             <div class="deck-pad">
@@ -81,6 +99,9 @@
               </label>
             </div>
             <div class="deck-side">
+              <button type="button" id="translate" aria-label="Live translate" aria-pressed="false" title="Live translate to Hindi">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 5v2a6 6 0 006 6h1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 19l3-8 3 8m-5-2.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
               <button type="button" id="mute" aria-label="Mute">
                 <svg class="when-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 <svg class="when-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M17 10l4 4m0-4l-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>

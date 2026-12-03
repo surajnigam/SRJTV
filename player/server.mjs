@@ -847,6 +847,52 @@ async function handle(req, res) {
     return
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/translate') {
+    const text = (url.searchParams.get('q') || '').trim().slice(0, 500)
+    const from = url.searchParams.get('from') === 'mr' ? 'mr' : 'en'
+    if (!text) {
+      sendJson(res, 400, { error: 'Missing text' })
+      return
+    }
+    try {
+      let translated = ''
+      const google = new URL('https://translate.googleapis.com/translate_a/single')
+      google.searchParams.set('client', 'gtx')
+      google.searchParams.set('sl', from)
+      google.searchParams.set('tl', 'hi')
+      google.searchParams.set('dt', 't')
+      google.searchParams.set('q', text)
+      const googleRes = await fetch(google, { signal: AbortSignal.timeout(12000) })
+      if (googleRes.ok) {
+        const payload = await googleRes.json()
+        if (Array.isArray(payload?.[0])) {
+          translated = payload[0].map((part) => part?.[0] || '').join('').trim()
+        }
+      }
+      if (!translated) {
+        const memory = new URL('https://api.mymemory.translated.net/get')
+        memory.searchParams.set('q', text)
+        memory.searchParams.set('langpair', `${from}|hi`)
+        const memoryRes = await fetch(memory, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(12000)
+        })
+        if (memoryRes.ok) {
+          const payload = await memoryRes.json()
+          translated = String(payload?.responseData?.translatedText || '').trim()
+        }
+      }
+      if (!translated) {
+        sendJson(res, 502, { error: 'No translation returned' })
+        return
+      }
+      sendJson(res, 200, { text: translated, from, to: 'hi' })
+    } catch {
+      sendJson(res, 502, { error: 'Translation unavailable' })
+    }
+    return
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/channels') {
     const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0)
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 80))
