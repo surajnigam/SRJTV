@@ -802,6 +802,82 @@ async function proxyMedia(req, res, session, targetUrl) {
   incoming.pipe(res)
 }
 
+function toHinglish(text) {
+  const consonants = {
+    क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n',
+    च: 'ch', छ: 'chh', ज: 'j', झ: 'jh', ञ: 'n',
+    ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n',
+    त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n',
+    प: 'p', फ: 'ph', ब: 'b', भ: 'bh', म: 'm',
+    य: 'y', र: 'r', ल: 'l', व: 'v', श: 'sh',
+    ष: 'sh', स: 's', ह: 'h', क्ष: 'ksh', त्र: 'tr', ज्ञ: 'gy',
+    ड़: 'd', ढ़: 'dh', फ़: 'f', ज़: 'z', ऑ: 'o'
+  }
+  const independents = {
+    अ: 'a', आ: 'aa', इ: 'i', ई: 'ee', उ: 'u', ऊ: 'oo',
+    ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au', ऋ: 'ri'
+  }
+  const matras = {
+    'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo',
+    'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri',
+    'ं': 'n', 'ँ': 'n', 'ः': 'h', '्': ''
+  }
+  let out = ''
+  let i = 0
+  const source = String(text || '')
+  while (i < source.length) {
+    const three = source.slice(i, i + 3)
+    const two = source.slice(i, i + 2)
+    if (consonants[three]) {
+      out += consonants[three]
+      i += 3
+      const matra = matras[source[i]]
+      if (matra !== undefined) {
+        out += matra
+        i += 1
+      } else if (source[i] !== '्') out += 'a'
+      continue
+    }
+    if (consonants[two]) {
+      out += consonants[two]
+      i += 2
+      const matra = matras[source[i]]
+      if (matra !== undefined) {
+        out += matra
+        i += 1
+      } else if (source[i] !== '्') out += 'a'
+      continue
+    }
+    const ch = source[i]
+    if (independents[ch]) {
+      out += independents[ch]
+      i += 1
+      continue
+    }
+    if (consonants[ch]) {
+      out += consonants[ch]
+      i += 1
+      const matra = matras[source[i]]
+      if (matra !== undefined) {
+        out += matra
+        i += 1
+      } else if (source[i] !== '्') out += 'a'
+      continue
+    }
+    if (matras[ch] !== undefined) {
+      out += matras[ch]
+      i += 1
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+    .replace(/a(?=\s|[.,!?…]|$)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function contentType(file) {
   switch (path.extname(file)) {
     case '.html':
@@ -855,7 +931,7 @@ async function handle(req, res) {
       return
     }
     try {
-      let translated = ''
+      let hindi = ''
       const google = new URL('https://translate.googleapis.com/translate_a/single')
       google.searchParams.set('client', 'gtx')
       google.searchParams.set('sl', from)
@@ -866,10 +942,10 @@ async function handle(req, res) {
       if (googleRes.ok) {
         const payload = await googleRes.json()
         if (Array.isArray(payload?.[0])) {
-          translated = payload[0].map((part) => part?.[0] || '').join('').trim()
+          hindi = payload[0].map((part) => part?.[0] || '').join('').trim()
         }
       }
-      if (!translated) {
+      if (!hindi) {
         const memory = new URL('https://api.mymemory.translated.net/get')
         memory.searchParams.set('q', text)
         memory.searchParams.set('langpair', `${from}|hi`)
@@ -879,14 +955,15 @@ async function handle(req, res) {
         })
         if (memoryRes.ok) {
           const payload = await memoryRes.json()
-          translated = String(payload?.responseData?.translatedText || '').trim()
+          hindi = String(payload?.responseData?.translatedText || '').trim()
         }
       }
-      if (!translated) {
+      if (!hindi) {
         sendJson(res, 502, { error: 'No translation returned' })
         return
       }
-      sendJson(res, 200, { text: translated, from, to: 'hi' })
+      const hinglish = toHinglish(hindi)
+      sendJson(res, 200, { text: hinglish, hindi, hinglish, from, to: 'hinglish' })
     } catch {
       sendJson(res, 502, { error: 'Translation unavailable' })
     }

@@ -822,8 +822,11 @@ document.querySelector('#rotate').addEventListener('click', () => {
 const translateButton = document.querySelector('#translate')
 const translatePanel = document.querySelector('#translate-panel')
 const translateFrom = document.querySelector('#translate-from')
-const translateVoice = document.querySelector('#translate-voice')
 const translateState = document.querySelector('#translate-state')
+const audioOriginal = document.querySelector('#audio-original')
+const audioTranslated = document.querySelector('#audio-translated')
+const voicePick = document.querySelector('#voice-pick')
+const speakNow = document.querySelector('#speak-now')
 const captionBox = document.querySelector('#caption')
 const captionSource = document.querySelector('#caption-source')
 const captionText = document.querySelector('#caption-text')
@@ -831,8 +834,10 @@ const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechReco
 let translateOn = false
 let recognition = null
 let lastHeard = ''
+let lastLine = null
 let speakBusy = false
 let duckRestore = null
+let audioMode = 'original'
 const speakQueue = []
 
 function setTranslateState(label, listening) {
@@ -840,22 +845,47 @@ function setTranslateState(label, listening) {
   translateState.classList.toggle('on', Boolean(listening))
 }
 
-function showCaption(source, hindi) {
+function showCaption(source, hinglish) {
   captionSource.textContent = source || ''
-  captionText.textContent = hindi || ''
-  captionBox.hidden = !(source || hindi)
+  captionText.textContent = hinglish || ''
+  captionBox.hidden = !(source || hinglish)
+  speakNow.disabled = !lastLine
 }
 
 function hideCaption() {
   captionBox.hidden = true
   captionSource.textContent = ''
   captionText.textContent = ''
+  lastLine = null
+  speakNow.disabled = true
 }
 
-function pickHindiVoice() {
+function fillVoiceList() {
+  if (!window.speechSynthesis) return
+  const voices = window.speechSynthesis.getVoices()
+  const preferred = voices.filter((voice) => /^(hi|en-IN|en_IN)/i.test(voice.lang) || /hindi|india/i.test(voice.name))
+  const list = preferred.length ? preferred : voices.slice(0, 12)
+  const current = voicePick.value
+  voicePick.innerHTML = '<option value="">Default Indian voice</option>'
+  for (const voice of list) {
+    const option = document.createElement('option')
+    option.value = voice.voiceURI
+    option.textContent = `${voice.name} (${voice.lang})`
+    voicePick.appendChild(option)
+  }
+  if ([...voicePick.options].some((option) => option.value === current)) voicePick.value = current
+}
+
+function pickSpeakVoice() {
   const voices = window.speechSynthesis?.getVoices?.() || []
+  if (voicePick.value) {
+    const chosen = voices.find((voice) => voice.voiceURI === voicePick.value)
+    if (chosen) return chosen
+  }
   return voices.find((voice) => /^hi(-|$)/i.test(voice.lang))
     || voices.find((voice) => /hindi/i.test(voice.name))
+    || voices.find((voice) => /^en-IN/i.test(voice.lang))
+    || voices.find((voice) => /india/i.test(voice.name))
     || null
 }
 
@@ -863,50 +893,88 @@ function restoreDuckedVolume() {
   if (duckRestore == null) return
   const restore = duckRestore
   duckRestore = null
-  setVolume(restore, false)
+  if (audioMode !== 'translated') setVolume(restore, false)
 }
 
-function speakHindi(text) {
-  if (!translateVoice.checked || !window.speechSynthesis || !text) return
-  speakQueue.push(text)
+function applyAudioMode() {
+  audioOriginal.classList.toggle('is-on', audioMode === 'original')
+  audioTranslated.classList.toggle('is-on', audioMode === 'translated')
+  if (audioMode === 'translated') {
+    if (duckRestore == null) duckRestore = Number(volumeInput.value) || lastVolume || 100
+    setVolume(0, false)
+    if (lastLine) queueSpeak(lastLine, true)
+  } else {
+    speakQueue.length = 0
+    window.speechSynthesis?.cancel?.()
+    speakBusy = false
+    const restore = duckRestore == null ? Number(volumeInput.value) || lastVolume || 100 : duckRestore
+    duckRestore = null
+    setVolume(restore || 100, false)
+  }
+}
+
+function setAudioMode(mode) {
+  audioMode = mode === 'translated' ? 'translated' : 'original'
+  applyAudioMode()
+  setStatus(audioMode === 'translated'
+    ? 'Translated voice on. Channel sound is muted.'
+    : 'Original channel sound on.')
+}
+
+function queueSpeak(line, force) {
+  if (!window.speechSynthesis || !line) return
+  if (!force && audioMode !== 'translated') return
+  const spoken = line.hindi || line.hinglish
+  if (!spoken) return
+  speakQueue.push({ text: spoken, hinglish: line.hinglish, force: Boolean(force) })
   drainSpeakQueue()
 }
 
 function drainSpeakQueue() {
-  if (speakBusy || !speakQueue.length) return
-  if (!translateVoice.checked || !window.speechSynthesis) {
-    speakQueue.length = 0
+  if (speakBusy || !speakQueue.length || !window.speechSynthesis) return
+  const item = speakQueue.shift()
+  if (audioMode !== 'translated' && !item.force) {
+    drainSpeakQueue()
     return
   }
-  const text = speakQueue.shift()
   speakBusy = true
-  if (duckRestore == null) {
+  if (audioMode === 'translated' && duckRestore == null) {
+    duckRestore = Number(volumeInput.value) || lastVolume || 100
+    setVolume(0, false)
+  } else if (audioMode !== 'translated' && duckRestore == null) {
     duckRestore = Number(volumeInput.value)
-    setVolume(Math.min(duckRestore, 28), false)
+    setVolume(Math.min(duckRestore, 24), false)
   }
-  const utter = new SpeechSynthesisUtterance(text)
-  utter.lang = 'hi-IN'
-  const voice = pickHindiVoice()
-  if (voice) utter.voice = voice
+  const utter = new SpeechSynthesisUtterance(item.text)
+  const voice = pickSpeakVoice()
+  if (voice) {
+    utter.voice = voice
+    utter.lang = voice.lang || 'hi-IN'
+  } else {
+    utter.lang = /[\u0900-\u097F]/.test(item.text) ? 'hi-IN' : 'en-IN'
+  }
   utter.rate = 1
   utter.onend = () => {
     speakBusy = false
-    if (!speakQueue.length) restoreDuckedVolume()
+    if (!speakQueue.length && audioMode !== 'translated') restoreDuckedVolume()
     drainSpeakQueue()
   }
   utter.onerror = () => {
     speakBusy = false
-    if (!speakQueue.length) restoreDuckedVolume()
+    if (!speakQueue.length && audioMode !== 'translated') restoreDuckedVolume()
     drainSpeakQueue()
   }
   window.speechSynthesis.speak(utter)
 }
 
-async function translateToHindi(text, from) {
+async function translateLine(text, from) {
   const response = await fetch(`/api/translate?from=${encodeURIComponent(from)}&q=${encodeURIComponent(text)}`)
   const data = await response.json().catch(() => ({}))
-  if (!response.ok || !data.text) throw new Error(data.error || 'translate failed')
-  return data.text
+  if (!response.ok || !(data.hinglish || data.text)) throw new Error(data.error || 'translate failed')
+  return {
+    hinglish: data.hinglish || data.text,
+    hindi: data.hindi || data.text
+  }
 }
 
 async function handleHeard(text, isFinal) {
@@ -918,11 +986,12 @@ async function handleHeard(text, isFinal) {
   lastHeard = source
   const from = translateFrom.value === 'mr' ? 'mr' : 'en'
   try {
-    const hindi = await translateToHindi(source, from)
+    const line = await translateLine(source, from)
     if (!translateOn) return
-    showCaption(source, hindi)
-    speakHindi(hindi)
-    setStatus(`Hindi: ${hindi}`)
+    lastLine = line
+    showCaption(source, line.hinglish)
+    queueSpeak(line, false)
+    setStatus(`Hinglish: ${line.hinglish}`)
   } catch {
     if (translateOn) setTranslateState('Translate failed', true)
   }
@@ -939,7 +1008,12 @@ function pauseLiveTranslate() {
   speakQueue.length = 0
   window.speechSynthesis?.cancel?.()
   speakBusy = false
-  restoreDuckedVolume()
+  if (audioMode === 'translated') {
+    if (duckRestore == null) duckRestore = lastVolume || 100
+    setVolume(0, false)
+  } else {
+    restoreDuckedVolume()
+  }
   lastHeard = ''
   if (translateOn) setTranslateState('Paused', false)
 }
@@ -996,7 +1070,8 @@ function setLiveTranslate(on) {
     speakQueue.length = 0
     window.speechSynthesis?.cancel?.()
     speakBusy = false
-    restoreDuckedVolume()
+    audioMode = 'original'
+    applyAudioMode()
     hideCaption()
     lastHeard = ''
     setTranslateState('Off', false)
@@ -1010,7 +1085,8 @@ function setLiveTranslate(on) {
     translateButton.setAttribute('aria-pressed', 'false')
     return
   }
-  setStatus('Allow the mic, play with speakers, then talk from the channel will translate to Hindi.')
+  fillVoiceList()
+  setStatus('Allow the mic. Use Original sound or Translated voice, then tap Speak if you want.')
   startRecognition()
 }
 
@@ -1018,20 +1094,24 @@ function toggleLiveTranslate() {
   setLiveTranslate(!translateOn)
 }
 
-window.speechSynthesis?.addEventListener?.('voiceschanged', () => {})
+fillVoiceList()
+window.speechSynthesis?.addEventListener?.('voiceschanged', fillVoiceList)
+speakNow.disabled = true
 translateButton.addEventListener('click', toggleLiveTranslate)
 translateFrom.addEventListener('change', () => {
   lastHeard = ''
   if (translateOn) startRecognition()
 })
-translateVoice.addEventListener('change', () => {
-  if (!translateVoice.checked) {
-    speakQueue.length = 0
-    window.speechSynthesis?.cancel?.()
-    speakBusy = false
-    restoreDuckedVolume()
-  }
+audioOriginal.addEventListener('click', () => setAudioMode('original'))
+audioTranslated.addEventListener('click', () => setAudioMode('translated'))
+speakNow.addEventListener('click', () => {
+  if (!lastLine) return
+  queueSpeak(lastLine, true)
 })
+voicePick.addEventListener('change', () => {
+  sessionStorage.setItem('iptv-voice', voicePick.value)
+})
+if (sessionStorage.getItem('iptv-voice')) voicePick.value = sessionStorage.getItem('iptv-voice')
 
 let drag = null
 video.addEventListener('pointerdown', (event) => {

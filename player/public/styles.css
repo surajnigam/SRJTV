@@ -222,9 +222,41 @@ video {
   border-radius: 8px;
   padding: 6px 10px;
   min-height: 34px;
+  max-width: min(220px, 100%);
 }
 
-.translate-speak { cursor: pointer; }
+.audio-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.audio-chip,
+.speak-now {
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #f1f1f1;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.audio-chip.is-on {
+  background: #ff0033;
+  border-color: #ff0033;
+  color: #fff;
+}
+
+.speak-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.speak-now svg { width: 16px; height: 16px; display: block; }
+.speak-now:disabled { opacity: 0.45; cursor: default; }
 
 .translate-state {
   margin-left: auto;

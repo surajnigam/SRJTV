@@ -62,14 +62,24 @@
               <label>
                 From
                 <select id="translate-from" aria-label="Source language">
-                  <option value="en">English → Hindi</option>
-                  <option value="mr">Marathi → Hindi</option>
+                  <option value="en">English → Hinglish</option>
+                  <option value="mr">Marathi → Hinglish</option>
                 </select>
               </label>
-              <label class="translate-speak">
-                <input id="translate-voice" type="checkbox" checked />
-                Speak Hindi
+              <div class="audio-mode" role="group" aria-label="Audio mode">
+                <button type="button" id="audio-original" class="audio-chip is-on">Original sound</button>
+                <button type="button" id="audio-translated" class="audio-chip">Translated voice</button>
+              </div>
+              <label>
+                Voice
+                <select id="voice-pick" aria-label="Speaker voice">
+                  <option value="">Default Indian voice</option>
+                </select>
               </label>
+              <button type="button" id="speak-now" class="speak-now" aria-label="Speak translation">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6M18.5 7a7 7 0 010 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                Speak
+              </button>
               <span id="translate-state" class="translate-state">Off</span>
             </div>
           </div>
@@ -99,7 +109,7 @@
               </label>
             </div>
             <div class="deck-side">
-              <button type="button" id="translate" aria-label="Live translate" aria-pressed="false" title="Live translate to Hindi">
+              <button type="button" id="translate" aria-label="Live translate" aria-pressed="false" title="Live translate to Hinglish">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 5v2a6 6 0 006 6h1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 19l3-8 3 8m-5-2.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
               <button type="button" id="mute" aria-label="Mute">
